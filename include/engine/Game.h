@@ -28,11 +28,15 @@ public:
 
     const Board& board() const { return board_; }
     const std::vector<Move>& moves() const { return moves_; }
+    const std::vector<std::string>& sanMoves() const { return sanMoves_; }
 
 private:
     Board board_;
     std::vector<Move> moves_;
     std::vector<std::string> positions_;
+    std::vector<std::string> sanMoves_;
+
+    std::string toSan(const Move& move, const std::vector<Move>& legal);
 
     int repetitionCount() const;
     bool hasInsufficientMaterial() const;

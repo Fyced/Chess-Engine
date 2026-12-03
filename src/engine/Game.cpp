@@ -14,6 +14,7 @@ void Game::reset(const std::string& fen) {
     board_.loadFEN(fen);
     moves_.clear();
     positions_.clear();
+    sanMoves_.clear();
     positions_.push_back(board_.positionKey());
 }
 
@@ -22,8 +23,10 @@ std::vector<Move> Game::legalMoves() {
 }
 
 bool Game::play(const Move& move) {
-    for (const Move& legal : legalMoves()) {
+    const std::vector<Move> legalList = legalMoves();
+    for (const Move& legal : legalList) {
         if (legal.from == move.from && legal.to == move.to && legal.promotion == move.promotion) {
+            sanMoves_.push_back(toSan(legal, legalList));
             board_.makeMove(legal);
             moves_.push_back(legal);
             positions_.push_back(board_.positionKey());
@@ -58,7 +61,61 @@ bool Game::undo() {
     board_.unmakeMove(moves_.back());
     moves_.pop_back();
     positions_.pop_back();
+    sanMoves_.pop_back();
     return true;
+}
+
+std::string Game::toSan(const Move& move, const std::vector<Move>& legal) {
+    std::string san;
+    const Piece piece = board_.board[move.from];
+
+    if (move.isCastle) {
+        san = (move.to > move.from) ? "O-O" : "O-O-O";
+    } else if (piece.type == PieceType::Pawn) {
+        if (move.isCapture) {
+            san += static_cast<char>('a' + fileOf(move.from));
+            san += 'x';
+        }
+        san += squareToString(move.to);
+        switch (move.promotion) {
+            case PieceType::Queen:  san += "=Q"; break;
+            case PieceType::Rook:   san += "=R"; break;
+            case PieceType::Bishop: san += "=B"; break;
+            case PieceType::Knight: san += "=N"; break;
+            default: break;
+        }
+    } else {
+        switch (piece.type) {
+            case PieceType::Knight: san += 'N'; break;
+            case PieceType::Bishop: san += 'B'; break;
+            case PieceType::Rook:   san += 'R'; break;
+            case PieceType::Queen:  san += 'Q'; break;
+            case PieceType::King:   san += 'K'; break;
+            default: break;
+        }
+
+        bool ambiguous = false, sameFile = false, sameRank = false;
+        for (const Move& other : legal) {
+            if (other.to != move.to || other.from == move.from) continue;
+            if (board_.board[other.from].type != piece.type) continue;
+            ambiguous = true;
+            if (fileOf(other.from) == fileOf(move.from)) sameFile = true;
+            if (rankOf(other.from) == rankOf(move.from)) sameRank = true;
+        }
+        if (ambiguous) {
+            if (!sameFile)      san += static_cast<char>('a' + fileOf(move.from));
+            else if (!sameRank) san += static_cast<char>('1' + rankOf(move.from));
+            else                san += squareToString(move.from);
+        }
+
+        if (move.isCapture) san += 'x';
+        san += squareToString(move.to);
+    }
+
+    board_.makeMove(move);
+    if (board_.inCheck()) san += generateLegalMoves(board_).empty() ? '#' : '+';
+    board_.unmakeMove(move);
+    return san;
 }
 
 GameStatus Game::status() {
