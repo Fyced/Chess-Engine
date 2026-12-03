@@ -2,16 +2,19 @@
 #include <iostream>
 #include <cctype>
 
-constexpr int NUM_SQUARES = 64;
-
-Board::Board(){
-    loadFEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+static Piece charToPiece(char c) {
+    Piece res;
+    switch (std::tolower(c)) {
+        case 'p': res.type = PieceType::Pawn;   break;
+        case 'n': res.type = PieceType::Knight; break;
+        case 'b': res.type = PieceType::Bishop; break;
+        case 'r': res.type = PieceType::Rook;   break;
+        case 'q': res.type = PieceType::Queen;  break;
+        case 'k': res.type = PieceType::King;   break;
+    }
+    res.color = std::islower(c) ? Color::Black : Color::White;
+    return res;
 }
-
-Board:: Board(const string& fen){
-    loadFEN(fen);
-}
-
 
 static char pieceToChar(Piece p) {
     char c = '.';
@@ -27,22 +30,16 @@ static char pieceToChar(Piece p) {
     return p.color == Color::White ? static_cast<char>(std::toupper(c)) : c;
 }
 
-static Piece charToPiece(char c) {
-    Piece res;
-    switch (std::tolower(c)) {
-        case 'p': res.type = PieceType::Pawn;   break;
-        case 'n': res.type = PieceType::Knight; break;
-        case 'b': res.type = PieceType::Bishop; break;
-        case 'r': res.type = PieceType::Rook;   break;
-        case 'q': res.type = PieceType::Queen;  break;
-        case 'k': res.type = PieceType::King;   break;
-    }
-    res.color = std::islower(c) ? Color::Black : Color::White;
-    return res;
-}
-
 static Color charToColor(char c) {
     return (c == 'w') ? Color::White : Color::Black;
+}
+
+Board::Board() {
+    loadFEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+}
+
+Board::Board(const std::string& fen) {
+    loadFEN(fen);
 }
 
 void Board::loadFEN(const std::string& fen) {
@@ -51,48 +48,60 @@ void Board::loadFEN(const std::string& fen) {
     enPassant = -1;
     halfmoveClock = 0;
     fullMoveNumber = 0;
+    history.clear();
 
     int sq = 56;
-    int blank = 0;
+    int field = 0;
 
-    for (size_t i = 0; i < fen.length(); i++) {
-        char c = fen[i];
-        if (c == ' ') { blank++; continue; }
+    for (char c : fen) {
+        if (c == ' ') { field++; continue; }
 
-        if (blank == 0) {
-            if (c == '/')             sq -= 16;
-            else if (std::isdigit(c)) sq += c - '0';
-            else { board[sq] = charToPiece(c); sq++; }
-        }
-        else if (blank == 1) {
-            turn = charToColor(c);
-        }
-        else if (blank == 2) {
-            switch (c) {
-                case 'K': castleWK = true; break;
-                case 'Q': castleWQ = true; break;
-                case 'k': castleBK = true; break;
-                case 'q': castleBQ = true; break;
-            }
-        }
-        else if (blank == 3) {
-            if (c >= 'a' && c <= 'h')      enPassant = c - 'a';
-            else if (c >= '1' && c <= '8') enPassant += (c - '1') * 8;
-        }
-        else if (blank == 4) {
-            halfmoveClock = halfmoveClock * 10 + (c - '0');
-        }
-        else if (blank == 5) {
-            fullMoveNumber = fullMoveNumber * 10 + (c - '0');
+        switch (field) {
+            case 0:
+                if (c == '/')             sq -= 16;
+                else if (std::isdigit(c)) sq += c - '0';
+                else                      board[sq++] = charToPiece(c);
+                break;
+            case 1:
+                turn = charToColor(c);
+                break;
+            case 2:
+                if (c == 'K') castleWK = true;
+                if (c == 'Q') castleWQ = true;
+                if (c == 'k') castleBK = true;
+                if (c == 'q') castleBQ = true;
+                break;
+            case 3:
+                if (c >= 'a' && c <= 'h')      enPassant = c - 'a';
+                else if (c >= '1' && c <= '8') enPassant += (c - '1') * 8;
+                break;
+            case 4:
+                halfmoveClock = halfmoveClock * 10 + (c - '0');
+                break;
+            case 5:
+                fullMoveNumber = fullMoveNumber * 10 + (c - '0');
+                break;
         }
     }
+
+    if (fullMoveNumber == 0) fullMoveNumber = 1;
+}
+
+void Board::makeMove(const Move& m) {
+    // TODO
+}
+
+void Board::unmakeMove(const Move& m) {
+    // TODO
 }
 
 void Board::print() const {
     for (int rank = 7; rank >= 0; rank--) {
+        std::cout << rank + 1 << "  ";
         for (int file = 0; file < 8; file++) {
             std::cout << pieceToChar(board[rank * 8 + file]) << ' ';
         }
         std::cout << '\n';
     }
+    std::cout << "\n   a b c d e f g h\n";
 }
