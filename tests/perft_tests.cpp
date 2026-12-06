@@ -38,6 +38,41 @@ struct PerftCase {
     std::vector<long long> expected;
 };
 
+int computeMaterial(const Board& board) {
+    int total = 0;
+    for (Square sq = 0; sq < NUM_SQUARES; sq++) {
+        total += signedValue(board.board[sq]);
+    }
+    return total;
+}
+
+bool checkMaterial(Board& board, int depth) {
+    if (board.material != computeMaterial(board)) {
+        std::cout << "  Mismatch: incremental " << board.material
+                  << ", recomputed " << computeMaterial(board)
+                  << "\n  Position: " << board.toFEN() << '\n';
+        return false;
+    }
+    if (depth == 0) return true;
+
+    for (const Move& m : generateLegalMoves(board)) {
+        board.makeMove(m);
+        const bool ok = checkMaterial(board, depth - 1);
+        board.unmakeMove(m);
+
+        if (!ok) {
+            std::cout << "  after " << moveToString(m) << '\n';
+            return false;
+        }
+        if (board.material != computeMaterial(board)) {
+            std::cout << "  Wrong material after undoing " << moveToString(m)
+                      << "\n  Position: " << board.toFEN() << '\n';
+            return false;
+        }
+    }
+    return true;
+}
+
 int main() {
     const std::vector<PerftCase> cases = {
         {"Start position", START_FEN,
@@ -70,6 +105,14 @@ int main() {
             std::cout << "  depth " << depth << ": " << result
                       << (ok ? "  OK" : "  FAIL (expected " + std::to_string(c.expected[i]) + ")") << '\n';
         }
+    }
+
+    std::cout << "\nMaterial consistency\n";
+    for (const PerftCase& c : cases) {
+        Board board(c.fen);
+        const bool ok = checkMaterial(board, 3);
+        if (!ok) failures++;
+        std::cout << "  " << c.name << (ok ? ": OK" : ": FAIL") << '\n';
     }
 
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(

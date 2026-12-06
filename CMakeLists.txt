@@ -23,17 +23,19 @@ target_link_libraries(chess PRIVATE engine)
 add_executable(perft_tests tests/perft_tests.cpp)
 target_link_libraries(perft_tests PRIVATE engine)
 
-find_package(Qt6 COMPONENTS Widgets QUIET)
+find_package(Qt6 COMPONENTS Widgets Concurrent QUIET)
 if(Qt6_FOUND)
     set(CMAKE_AUTOMOC ON)
     add_executable(chess_gui WIN32
         src/gui/main.cpp
         src/gui/MainWindow.cpp
         src/gui/ChessBoardWidget.cpp
+        src/gui/EvalBar.cpp
         include/gui/MainWindow.h
         include/gui/ChessBoardWidget.h
+        include/gui/EvalBar.h
     )
-    target_link_libraries(chess_gui PRIVATE engine Qt6::Widgets)
+    target_link_libraries(chess_gui PRIVATE engine Qt6::Widgets Qt6::Concurrent)
 else()
     message(STATUS "Qt6 not found: skipping chess_gui")
 endif()

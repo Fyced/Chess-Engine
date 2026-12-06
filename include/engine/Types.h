@@ -28,6 +28,12 @@ struct Move {
     bool operator==(const Move&) const = default;
 };
 
+constexpr int PIECE_VALUE[] = {0, 100, 320, 330, 500, 900, 0};
+constexpr int signedValue(Piece p) {
+    const int v = PIECE_VALUE[static_cast<int>(p.type)];
+    return p.color == Color::White ? v : -v;
+}
+
 constexpr Color opposite(Color c) { return c == Color::White ? Color::Black : Color::White; }
 constexpr int colorIndex(Color c) { return static_cast<int>(c); }
 

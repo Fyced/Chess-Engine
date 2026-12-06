@@ -109,6 +109,8 @@ void Board::loadFEN(const std::string& fen) {
     }
 
     if (fullMoveNumber == 0) fullMoveNumber = 1;
+
+    for(Piece p : board) material += signedValue(p);
 }
 
 std::string Board::toFEN() const {
@@ -168,13 +170,14 @@ void Board::makeMove(const Move& m) {
     const Piece moving = board[m.from];
     const Square captureSq = m.isEnPassant ? m.to + (turn == Color::White ? -8 : 8) : m.to;
 
-    history.push_back({board[captureSq], castleWK, castleWQ, castleBK, castleBQ, enPassant, halfmoveClock});
+    history.push_back({board[captureSq], castleWK, castleWQ, castleBK, castleBQ, enPassant, halfmoveClock, material});
 
+    material -= signedValue(board[captureSq]);
     board[captureSq] = Piece{};
     board[m.to] = moving;
     board[m.from] = Piece{};
 
-    if (m.promotion != PieceType::None) board[m.to].type = m.promotion;
+    if (m.promotion != PieceType::None) board[m.to].type = m.promotion; material += signedValue(board[m.to])-signedValue(moving);
 
     if (m.isCastle) {
         const Square rookFrom = castlingRookFrom(m.to);
@@ -214,6 +217,7 @@ void Board::unmakeMove(const Move& m) {
 
     const Square captureSq = m.isEnPassant ? m.to + (turn == Color::White ? -8 : 8) : m.to;
     board[captureSq] = undo.captured;
+    material = undo.material;
 
     if (m.isCastle) {
         const Square rookTo = castlingRookTo(m.to);

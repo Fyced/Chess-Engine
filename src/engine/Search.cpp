@@ -1,22 +1,54 @@
 #include "engine/Search.h"
 #include "engine/MoveGen.h"
-#include <random>
 
-Move findBestMove(Board& board) {
-    // TODO: replace with Negamax search
-    const std::vector<Move> moves = generateLegalMoves(board);
-    if (moves.empty()) return Move{};
+using namespace std;
 
-    static std::mt19937 rng(std::random_device{}());
-    std::uniform_int_distribution<size_t> dist(0, moves.size() - 1);
-    return moves[dist(rng)];
+constexpr int INF =  1000000;
+
+constexpr int DEPTH = 4;
+
+int evaluate(const Board& board){
+    //Checkmate is evaluated in negamax function
+    int score = board.material;
+    return board.turn == Color::White ? score : -score;
 }
 
 int negamax(Board& board, int depth){
-   if(depth==0){return evaluate(board);}
-
-}
-
-int evaluate(Board board){
+    vector<Move> moves;
+    if(depth==0){
+        if(board.inCheck()){
+            moves = generateLegalMoves(board);
+            if(moves.empty()) return -MATE-depth;   //Check for checkmate
+        }
+        return evaluate(board);
+    }
     
+    moves = generateLegalMoves(board);
+    if(moves.empty()) return board.inCheck() ? -MATE-depth:0;   //Check for checkmate
+
+    int best = -INF;
+    for(const Move& m : moves){
+        board.makeMove(m);
+        int score = -negamax(board,depth-1);
+        best = max(best,score);
+        board.unmakeMove(m);
+    }
+    return best;
 }
+
+Node findBestMove(Board& board) {
+
+    const vector<Move> moves = generateLegalMoves(board);
+    if (moves.empty()) return Node{};
+
+    Node n = Node{-INF};
+    for(const Move& m : moves){
+        board.makeMove(m);
+        int score = -negamax(board, DEPTH);
+        if(score > n.score) n = Node{score,m};
+        board.unmakeMove(m);
+    }
+    return n;
+}
+
+

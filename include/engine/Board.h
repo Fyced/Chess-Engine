@@ -27,6 +27,7 @@ public:
     int halfmoveClock = 0;
     int fullMoveNumber = 1;
     Square kingSquare[2] = {NO_SQUARE, NO_SQUARE};
+    int material = 0;
 
 private:
     struct UndoInfo {
@@ -34,6 +35,7 @@ private:
         bool castleWK, castleWQ, castleBK, castleBQ;
         Square enPassant;
         int halfmoveClock;
+        int material;
     };
     std::vector<UndoInfo> history;
 

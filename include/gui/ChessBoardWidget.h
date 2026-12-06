@@ -14,6 +14,8 @@ public:
     void setInteractive(bool interactive);
     void refresh();
 
+    QRectF boardRect() const;
+
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
@@ -35,7 +37,6 @@ private:
     bool dragging_ = false;
     QPointF dragPos_;
 
-    QRectF boardRect() const;
     QRectF squareRect(Square sq) const;
     Square squareAt(const QPointF& pos) const;
 

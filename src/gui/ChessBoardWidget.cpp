@@ -74,7 +74,7 @@ void ChessBoardWidget::refresh() {
 
 QRectF ChessBoardWidget::boardRect() const {
     const double side = std::min(width(), height());
-    return {(width() - side) / 2.0, (height() - side) / 2.0, side, side};
+    return {0.0, (height() - side) / 2.0, side, side};
 }
 
 QRectF ChessBoardWidget::squareRect(Square sq) const {

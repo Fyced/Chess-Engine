@@ -1,6 +1,6 @@
 #include "gui/MainWindow.h"
 #include "gui/ChessBoardWidget.h"
-#include "engine/Search.h"
+#include "gui/EvalBar.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -14,13 +14,43 @@
 #include <QPushButton>
 #include <QStatusBar>
 #include <QTableWidget>
-#include <QTimer>
 #include <QVBoxLayout>
+#include <QtConcurrent>
+#include <cmath>
+#include <cstdlib>
+
+namespace {
+
+constexpr int MATE_THRESHOLD = MATE - 1000;
+
+bool isMateScore(int score) {
+    return std::abs(score) >= MATE_THRESHOLD;
+}
+
+QString formatScore(int whiteScore) {
+    if (isMateScore(whiteScore)) return whiteScore > 0 ? "+M" : "-M";
+    return QString("%1%2").arg(whiteScore >= 0 ? "+" : "-").arg(std::abs(whiteScore) / 100.0, 0, 'f', 2);
+}
+
+QString formatBarText(int whiteScore) {
+    if (isMateScore(whiteScore)) return "M";
+    const double pawns = std::abs(whiteScore) / 100.0;
+    return pawns >= 10 ? QString::number(static_cast<int>(pawns)) : QString::number(pawns, 'f', 1);
+}
+
+double whiteShare(int whiteScore) {
+    if (isMateScore(whiteScore)) return whiteScore > 0 ? 1.0 : 0.0;
+    return 1.0 / (1.0 + std::exp(-whiteScore / 250.0));
+}
+
+}
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setWindowTitle("Chess Engine");
 
     boardWidget_ = new ChessBoardWidget(&game_, this);
+    evalBar_ = new EvalBar(boardWidget_, this);
+    watcher_ = new QFutureWatcher<Node>(this);
 
     statusLabel_ = new QLabel(this);
     QFont statusFont = statusLabel_->font();
@@ -28,6 +58,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     statusFont.setBold(true);
     statusLabel_->setFont(statusFont);
     statusLabel_->setWordWrap(true);
+
+    evalLabel_ = new QLabel("+0.00", this);
+    QFont evalFont = evalLabel_->font();
+    evalFont.setPointSize(evalFont.pointSize() + 10);
+    evalFont.setBold(true);
+    evalLabel_->setFont(evalFont);
+
+    bestMoveLabel_ = new QLabel(this);
+    bestMoveLabel_->setStyleSheet("color: palette(placeholder-text);");
 
     modeCombo_ = new QComboBox(this);
     modeCombo_->addItems({"Two players", "Play as White vs engine", "Play as Black vs engine"});
@@ -47,6 +86,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     historyTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     historyTable_->setSelectionMode(QAbstractItemView::NoSelection);
     historyTable_->setFocusPolicy(Qt::NoFocus);
+
+    auto* evalBox = new QGroupBox("Evaluation", this);
+    auto* evalLayout = new QVBoxLayout(evalBox);
+    evalLayout->addWidget(evalLabel_);
+    evalLayout->addWidget(bestMoveLabel_);
 
     auto* gameBox = new QGroupBox("Game", this);
     auto* gameLayout = new QVBoxLayout(gameBox);
@@ -71,6 +115,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto* sideLayout = new QVBoxLayout(sidePanel);
     sideLayout->setContentsMargins(0, 0, 0, 0);
     sideLayout->addWidget(statusLabel_);
+    sideLayout->addWidget(evalBox);
     sideLayout->addWidget(gameBox);
     sideLayout->addWidget(positionBox);
     sideLayout->addWidget(historyBox, 1);
@@ -78,13 +123,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto* central = new QWidget(this);
     auto* mainLayout = new QHBoxLayout(central);
     mainLayout->setContentsMargins(12, 12, 12, 12);
-    mainLayout->setSpacing(12);
+    mainLayout->setSpacing(8);
+    mainLayout->addWidget(evalBar_);
     mainLayout->addWidget(boardWidget_, 1);
+    mainLayout->addSpacing(4);
     mainLayout->addWidget(sidePanel);
     setCentralWidget(central);
-    resize(1000, 680);
+    resize(1040, 680);
 
-    connect(boardWidget_, &ChessBoardWidget::moveMade, this, &MainWindow::onMoveMade);
+    connect(watcher_, &QFutureWatcher<Node>::finished, this, &MainWindow::onAnalysisFinished);
+    connect(boardWidget_, &ChessBoardWidget::moveMade, this, &MainWindow::positionChanged);
     connect(newButton, &QPushButton::clicked, this, &MainWindow::newGame);
     connect(undoButton_, &QPushButton::clicked, this, &MainWindow::undo);
     connect(flipButton, &QPushButton::clicked, this, &MainWindow::flipBoard);
@@ -95,42 +143,38 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         newGame();
     });
 
-    updateUi();
+    positionChanged();
+}
+
+MainWindow::~MainWindow() {
+    watcher_->waitForFinished();
 }
 
 void MainWindow::newGame() {
     if (mode_ == Mode::PlayWhite) boardWidget_->setFlipped(false);
     if (mode_ == Mode::PlayBlack) boardWidget_->setFlipped(true);
+    evalBar_->setFlipped(boardWidget_->isFlipped());
     loadPosition(START_FEN);
 }
 
 void MainWindow::loadPosition(const std::string& fen) {
-    gameId_++;
-    engineThinking_ = false;
     game_.reset(fen);
+    hasEngineEval_ = false;
     startedWithBlack_ = game_.board().turn == Color::Black;
     startMoveNumber_ = game_.board().fullMoveNumber;
-
-    boardWidget_->setInteractive(true);
-    boardWidget_->refresh();
-    updateUi();
-    scheduleEngineMove();
+    positionChanged();
 }
 
 void MainWindow::undo() {
     if (!game_.undo()) return;
     while (mode_ != Mode::TwoPlayers && engineToMove() && game_.undo()) {}
-
-    gameId_++;
-    engineThinking_ = false;
-    boardWidget_->setInteractive(true);
-    boardWidget_->refresh();
-    updateUi();
-    scheduleEngineMove();
+    hasEngineEval_ = false;
+    positionChanged();
 }
 
 void MainWindow::flipBoard() {
     boardWidget_->setFlipped(!boardWidget_->isFlipped());
+    evalBar_->setFlipped(boardWidget_->isFlipped());
 }
 
 void MainWindow::loadFen() {
@@ -152,9 +196,12 @@ void MainWindow::copyFen() {
     statusBar()->showMessage("FEN copied to clipboard", 2000);
 }
 
-void MainWindow::onMoveMade() {
+void MainWindow::positionChanged() {
+    positionId_++;
+    engineThinking_ = false;
+    boardWidget_->refresh();
+    startAnalysis();
     updateUi();
-    scheduleEngineMove();
 }
 
 bool MainWindow::engineToMove() const {
@@ -163,28 +210,73 @@ bool MainWindow::engineToMove() const {
     return game_.board().turn == engineColor;
 }
 
-void MainWindow::scheduleEngineMove() {
-    if (!engineToMove() || game_.status() != GameStatus::Ongoing) return;
+void MainWindow::startAnalysis() {
+    const GameStatus status = game_.status();
+    if (status != GameStatus::Ongoing) {
+        showGameResult(status);
+        boardWidget_->setInteractive(false);
+        return;
+    }
 
-    engineThinking_ = true;
-    boardWidget_->setInteractive(false);
-    updateStatus();
+    engineThinking_ = engineToMove();
+    boardWidget_->setInteractive(!engineThinking_);
 
-    const int id = gameId_;
-    QTimer::singleShot(200, this, [this, id] { playEngineMove(id); });
+    if (mode_ != Mode::TwoPlayers && !engineThinking_) {
+        if (!hasEngineEval_) clearEvaluation();
+        return;
+    }
+
+    bestMoveLabel_->setText("Analyzing...");
+
+    if (watcher_->isRunning()) return;
+
+    analysisId_ = positionId_;
+    Board board = game_.board();
+    watcher_->setFuture(QtConcurrent::run([board]() mutable { return findBestMove(board); }));
 }
 
-void MainWindow::playEngineMove(int gameId) {
-    if (gameId != gameId_ || !engineToMove()) return;
+void MainWindow::onAnalysisFinished() {
+    if (analysisId_ != positionId_) {
+        startAnalysis();
+        return;
+    }
 
-    Board board = game_.board();
-    const Move move = findBestMove(board);
-    game_.play(move);
+    const Node result = watcher_->result();
+    const int whiteScore = game_.board().turn == Color::White ? result.score : -result.score;
+    showEvaluation(whiteScore);
 
-    engineThinking_ = false;
-    boardWidget_->setInteractive(true);
-    boardWidget_->refresh();
-    updateUi();
+    if (engineThinking_ && engineToMove()) {
+        game_.play(result.move);
+        hasEngineEval_ = true;
+        bestMoveLabel_->setText("Engine played: " + QString::fromStdString(game_.sanMoves().back()));
+        positionChanged();
+        return;
+    }
+
+    bestMoveLabel_->setText("Best move: " + QString::fromStdString(moveToString(result.move)));
+}
+
+void MainWindow::showEvaluation(int whiteScore) {
+    evalLabel_->setText(formatScore(whiteScore));
+    evalBar_->setEvaluation(whiteShare(whiteScore), formatBarText(whiteScore));
+}
+
+void MainWindow::clearEvaluation() {
+    evalLabel_->setText(QString::fromUtf8("\u2014"));
+    bestMoveLabel_->clear();
+    evalBar_->setEvaluation(0.5, QString());
+}
+
+void MainWindow::showGameResult(GameStatus status) {
+    bestMoveLabel_->clear();
+    if (status == GameStatus::Checkmate) {
+        const bool whiteWins = game_.board().turn == Color::Black;
+        evalLabel_->setText(whiteWins ? "1-0" : "0-1");
+        evalBar_->setEvaluation(whiteWins ? 1.0 : 0.0, whiteWins ? "1-0" : "0-1");
+    } else {
+        evalLabel_->setText(QString::fromUtf8("½-½"));
+        evalBar_->setEvaluation(0.5, QString::fromUtf8("½"));
+    }
 }
 
 void MainWindow::updateUi() {
