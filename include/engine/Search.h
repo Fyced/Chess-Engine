@@ -8,4 +8,4 @@ struct Node {
     Move move;
 };
 
-Node findBestMove(Board& board);
+Node findBestMove(Board& board, int depth);

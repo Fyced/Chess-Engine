@@ -5,11 +5,10 @@ using namespace std;
 
 constexpr int INF =  1000000;
 
-constexpr int DEPTH = 4;
-
 int evaluate(const Board& board){
     //Checkmate is evaluated in negamax function
-    int score = board.material;
+
+    int score = board.material + board.controlScore;
     return board.turn == Color::White ? score : -score;
 }
 
@@ -36,15 +35,14 @@ int negamax(Board& board, int depth){
     return best;
 }
 
-Node findBestMove(Board& board) {
-
+Node findBestMove(Board& board, int depth) {
     const vector<Move> moves = generateLegalMoves(board);
     if (moves.empty()) return Node{};
 
     Node n = Node{-INF};
     for(const Move& m : moves){
         board.makeMove(m);
-        int score = -negamax(board, DEPTH);
+        int score = -negamax(board, depth);
         if(score > n.score) n = Node{score,m};
         board.unmakeMove(m);
     }

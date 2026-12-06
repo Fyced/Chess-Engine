@@ -28,6 +28,7 @@ public:
     int fullMoveNumber = 1;
     Square kingSquare[2] = {NO_SQUARE, NO_SQUARE};
     int material = 0;
+    int controlScore = 0;
 
 private:
     struct UndoInfo {
@@ -36,6 +37,7 @@ private:
         Square enPassant;
         int halfmoveClock;
         int material;
+        int controlScore;
     };
     std::vector<UndoInfo> history;
 

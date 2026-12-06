@@ -21,6 +21,8 @@ public:
 private:
     enum class Mode { TwoPlayers, PlayWhite, PlayBlack };
 
+    int DEPTH = 5;
+
     Game game_;
     Mode mode_ = Mode::TwoPlayers;
     int positionId_ = 0;

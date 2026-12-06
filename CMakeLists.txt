@@ -20,6 +20,9 @@ target_include_directories(engine PUBLIC include)
 add_executable(chess src/main.cpp)
 target_link_libraries(chess PRIVATE engine)
 
+add_executable(chess_uci src/uci/main.cpp)
+target_link_libraries(chess_uci PRIVATE engine)
+
 add_executable(perft_tests tests/perft_tests.cpp)
 target_link_libraries(perft_tests PRIVATE engine)
 

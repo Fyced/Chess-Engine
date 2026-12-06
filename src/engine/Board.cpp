@@ -110,7 +110,14 @@ void Board::loadFEN(const std::string& fen) {
 
     if (fullMoveNumber == 0) fullMoveNumber = 1;
 
-    for(Piece p : board) material += signedValue(p);
+    sq = 0;
+    material = 0;
+    controlScore = 0;
+    for(Piece p : board) {
+        material += signedValue(p); 
+        controlScore += signedPst(p,sq); 
+        sq++;
+    }
 }
 
 std::string Board::toFEN() const {
@@ -170,22 +177,31 @@ void Board::makeMove(const Move& m) {
     const Piece moving = board[m.from];
     const Square captureSq = m.isEnPassant ? m.to + (turn == Color::White ? -8 : 8) : m.to;
 
-    history.push_back({board[captureSq], castleWK, castleWQ, castleBK, castleBQ, enPassant, halfmoveClock, material});
+    history.push_back({board[captureSq], castleWK, castleWQ, castleBK, castleBQ, enPassant, halfmoveClock, material, controlScore});
 
     material -= signedValue(board[captureSq]);
+    controlScore -= signedPst(board[captureSq],captureSq);
     board[captureSq] = Piece{};
     board[m.to] = moving;
     board[m.from] = Piece{};
 
-    if (m.promotion != PieceType::None) board[m.to].type = m.promotion; material += signedValue(board[m.to])-signedValue(moving);
+    if (m.promotion != PieceType::None) {
+        board[m.to].type = m.promotion; 
+        material += signedValue(board[m.to])-signedValue(moving);
+        controlScore += signedPst(board[m.to],m.to) - signedPst(moving, m.to);
+    }
 
     if (m.isCastle) {
         const Square rookFrom = castlingRookFrom(m.to);
         board[castlingRookTo(m.to)] = board[rookFrom];
+        controlScore += signedPst(board[rookFrom],castlingRookTo(m.to))-signedPst(board[rookFrom],rookFrom);
         board[rookFrom] = Piece{};
     }
 
     if (moving.type == PieceType::King) kingSquare[colorIndex(turn)] = m.to;
+
+    controlScore -= signedPst(moving, m.from);
+    controlScore += signedPst(moving, m.to);
 
     const bool isCapture = !history.back().captured.isEmpty();
     halfmoveClock = (moving.type == PieceType::Pawn || isCapture) ? 0 : halfmoveClock + 1;
@@ -217,7 +233,6 @@ void Board::unmakeMove(const Move& m) {
 
     const Square captureSq = m.isEnPassant ? m.to + (turn == Color::White ? -8 : 8) : m.to;
     board[captureSq] = undo.captured;
-    material = undo.material;
 
     if (m.isCastle) {
         const Square rookTo = castlingRookTo(m.to);
@@ -233,6 +248,8 @@ void Board::unmakeMove(const Move& m) {
     castleBQ = undo.castleBQ;
     enPassant = undo.enPassant;
     halfmoveClock = undo.halfmoveClock;
+    material = undo.material;
+    controlScore = undo.controlScore;
 }
 
 bool Board::isSquareAttacked(Square sq, Color by) const {

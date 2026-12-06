@@ -232,7 +232,8 @@ void MainWindow::startAnalysis() {
 
     analysisId_ = positionId_;
     Board board = game_.board();
-    watcher_->setFuture(QtConcurrent::run([board]() mutable { return findBestMove(board); }));
+    const int depth = DEPTH - 1;
+    watcher_->setFuture(QtConcurrent::run([board, depth]() mutable { return findBestMove(board, depth); }));
 }
 
 void MainWindow::onAnalysisFinished() {
