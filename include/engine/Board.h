@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include "engine/Types.h"
+#include <cstdint>
 
 class Board {
 public:
@@ -17,6 +18,7 @@ public:
 
     bool isSquareAttacked(Square sq, Color by) const;
     bool inCheck() const;
+    bool isRepetition() const;
 
     void print() const;
 
@@ -29,6 +31,7 @@ public:
     Square kingSquare[2] = {NO_SQUARE, NO_SQUARE};
     int material = 0;
     int controlScore = 0;
+    uint64_t hash = 0;
 
 private:
     struct UndoInfo {
@@ -38,6 +41,7 @@ private:
         int halfmoveClock;
         int material;
         int controlScore;
+        uint64_t hash;
     };
     std::vector<UndoInfo> history;
 

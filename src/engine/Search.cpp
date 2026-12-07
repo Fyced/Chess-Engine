@@ -13,6 +13,7 @@ int evaluate(const Board& board){
 }
 
 int negamax(Board& board, int depth){
+    if(board.isRepetition()) return 0;
     vector<Move> moves;
     if(depth==0){
         if(board.inCheck()){

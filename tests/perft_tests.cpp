@@ -4,6 +4,7 @@
 #include <vector>
 #include "engine/Board.h"
 #include "engine/MoveGen.h"
+#include "engine/Zobrist.h"
 
 long long perft(Board& board, int depth) {
     if (depth == 0) return 1;
@@ -40,33 +41,48 @@ struct PerftCase {
 
 int computeMaterial(const Board& board) {
     int total = 0;
-    for (Square sq = 0; sq < NUM_SQUARES; sq++) {
-        total += signedValue(board.board[sq]);
-    }
+    for (Square sq = 0; sq < NUM_SQUARES; sq++) total += signedValue(board.board[sq]);
     return total;
 }
 
-bool checkMaterial(Board& board, int depth) {
-    if (board.material != computeMaterial(board)) {
-        std::cout << "  Mismatch: incremental " << board.material
-                  << ", recomputed " << computeMaterial(board)
-                  << "\n  Position: " << board.toFEN() << '\n';
-        return false;
-    }
+int computeControlScore(const Board& board) {
+    int total = 0;
+    for (Square sq = 0; sq < NUM_SQUARES; sq++) total += signedPst(board.board[sq], sq);
+    return total;
+}
+
+bool isConsistent(const Board& board) {
+    const int material = computeMaterial(board);
+    const int control = computeControlScore(board);
+    const uint64_t hash = computeHash(board);
+
+    if (board.material == material && board.controlScore == control && board.hash == hash) return true;
+
+    std::cout << "  Mismatch in " << board.toFEN() << '\n';
+    if (board.material != material)
+        std::cout << "    material: incremental " << board.material << ", recomputed " << material << '\n';
+    if (board.controlScore != control)
+        std::cout << "    controlScore: incremental " << board.controlScore << ", recomputed " << control << '\n';
+    if (board.hash != hash)
+        std::cout << "    hash: incremental " << board.hash << ", recomputed " << hash << '\n';
+    return false;
+}
+
+bool checkIncremental(Board& board, int depth) {
+    if (!isConsistent(board)) return false;
     if (depth == 0) return true;
 
     for (const Move& m : generateLegalMoves(board)) {
         board.makeMove(m);
-        const bool ok = checkMaterial(board, depth - 1);
+        const bool ok = checkIncremental(board, depth - 1);
         board.unmakeMove(m);
 
         if (!ok) {
             std::cout << "  after " << moveToString(m) << '\n';
             return false;
         }
-        if (board.material != computeMaterial(board)) {
-            std::cout << "  Wrong material after undoing " << moveToString(m)
-                      << "\n  Position: " << board.toFEN() << '\n';
+        if (!isConsistent(board)) {
+            std::cout << "  after undoing " << moveToString(m) << '\n';
             return false;
         }
     }
@@ -107,10 +123,10 @@ int main() {
         }
     }
 
-    std::cout << "\nMaterial consistency\n";
+    std::cout << "\nIncremental state consistency\n";
     for (const PerftCase& c : cases) {
         Board board(c.fen);
-        const bool ok = checkMaterial(board, 3);
+        const bool ok = checkIncremental(board, 3);
         if (!ok) failures++;
         std::cout << "  " << c.name << (ok ? ": OK" : ": FAIL") << '\n';
     }

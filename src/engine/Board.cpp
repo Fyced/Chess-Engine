@@ -1,4 +1,5 @@
 #include "engine/Board.h"
+#include "engine/Zobrist.h"
 #include <iostream>
 #include <cctype>
 
@@ -28,6 +29,19 @@ static char pieceToChar(Piece p) {
         case PieceType::None:   return '.';
     }
     return p.color == Color::White ? static_cast<char>(std::toupper(c)) : c;
+}
+
+static uint64_t castlingKey(const Board& b) {
+    uint64_t key = 0;
+    if (b.castleWK) key ^= ZOBRIST.castling[0];
+    if (b.castleWQ) key ^= ZOBRIST.castling[1];
+    if (b.castleBK) key ^= ZOBRIST.castling[2];
+    if (b.castleBQ) key ^= ZOBRIST.castling[3];
+    return key;
+}
+
+static uint64_t enPassantKey(Square sq) {
+    return sq == NO_SQUARE ? 0 : ZOBRIST.enPassantFile[fileOf(sq)];
 }
 
 static Square castlingRookFrom(Square kingTo) {
@@ -118,6 +132,7 @@ void Board::loadFEN(const std::string& fen) {
         controlScore += signedPst(p,sq); 
         sq++;
     }
+    hash = computeHash(*this);
 }
 
 std::string Board::toFEN() const {
@@ -177,24 +192,32 @@ void Board::makeMove(const Move& m) {
     const Piece moving = board[m.from];
     const Square captureSq = m.isEnPassant ? m.to + (turn == Color::White ? -8 : 8) : m.to;
 
-    history.push_back({board[captureSq], castleWK, castleWQ, castleBK, castleBQ, enPassant, halfmoveClock, material, controlScore});
+    history.push_back({board[captureSq], castleWK, castleWQ, castleBK, castleBQ, enPassant, halfmoveClock, material, controlScore, hash});
+
+    hash ^= castlingKey(*this);
+    hash ^= enPassantKey(enPassant);
+    hash ^= pieceKey(board[captureSq], captureSq);
+    hash ^= pieceKey(moving, m.from);
 
     material -= signedValue(board[captureSq]);
-    controlScore -= signedPst(board[captureSq],captureSq);
+    controlScore -= signedPst(board[captureSq], captureSq);
     board[captureSq] = Piece{};
     board[m.to] = moving;
     board[m.from] = Piece{};
 
     if (m.promotion != PieceType::None) {
-        board[m.to].type = m.promotion; 
-        material += signedValue(board[m.to])-signedValue(moving);
-        controlScore += signedPst(board[m.to],m.to) - signedPst(moving, m.to);
+        board[m.to].type = m.promotion;
+        material += signedValue(board[m.to]) - signedValue(moving);
+        controlScore += signedPst(board[m.to], m.to) - signedPst(moving, m.to);
     }
+
+    hash ^= pieceKey(board[m.to], m.to);
 
     if (m.isCastle) {
         const Square rookFrom = castlingRookFrom(m.to);
+        hash ^= pieceKey(board[rookFrom], rookFrom) ^ pieceKey(board[rookFrom], castlingRookTo(m.to));
         board[castlingRookTo(m.to)] = board[rookFrom];
-        controlScore += signedPst(board[rookFrom],castlingRookTo(m.to))-signedPst(board[rookFrom],rookFrom);
+        controlScore += signedPst(board[rookFrom], castlingRookTo(m.to)) - signedPst(board[rookFrom], rookFrom);
         board[rookFrom] = Piece{};
     }
 
@@ -213,6 +236,10 @@ void Board::makeMove(const Move& m) {
 
     updateCastlingRights(m.from);
     updateCastlingRights(m.to);
+
+    hash ^= castlingKey(*this);
+    hash ^= enPassantKey(enPassant);
+    hash ^= ZOBRIST.blackToMove;
 
     if (turn == Color::Black) fullMoveNumber++;
     turn = opposite(turn);
@@ -250,6 +277,7 @@ void Board::unmakeMove(const Move& m) {
     halfmoveClock = undo.halfmoveClock;
     material = undo.material;
     controlScore = undo.controlScore;
+    hash = undo.hash;
 }
 
 bool Board::isSquareAttacked(Square sq, Color by) const {
@@ -295,6 +323,14 @@ bool Board::isSquareAttacked(Square sq, Color by) const {
 
 bool Board::inCheck() const {
     return isSquareAttacked(kingSquare[colorIndex(turn)], opposite(turn));
+}
+
+bool Board::isRepetition() const{
+    if(halfmoveClock < 4) return false;
+    for(int i = 2; i <= history.size() && i <= halfmoveClock; i+=2){
+        if(hash == history[history.size()-i].hash) return true;
+    }
+    return false;
 }
 
 void Board::print() const {
