@@ -4,7 +4,7 @@
 #include "engine/Game.h"
 #include "engine/Search.h"
 
-constexpr int DEPTH = 4;
+constexpr int DEPTH = 5;
 
 namespace {
 
