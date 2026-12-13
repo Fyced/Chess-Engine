@@ -22,6 +22,9 @@ target_link_libraries(chess PRIVATE engine)
 
 add_executable(chess_uci src/uci/main.cpp)
 target_link_libraries(chess_uci PRIVATE engine)
+if(MINGW)
+    target_link_options(chess_uci PRIVATE -static)
+endif()
 
 add_executable(perft_tests tests/perft_tests.cpp)
 target_link_libraries(perft_tests PRIVATE engine)
