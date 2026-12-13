@@ -1,101 +1,101 @@
 # Chess Engine & Position Analyzer
 
-Motor de ajedrez escrito desde cero en C++20, con interfaz gráfica en Qt 6 y compatible con el protocolo UCI.
+A chess engine written from scratch in C++20, with a Qt 6 graphical interface and support for the UCI protocol.
 
-Mi objetivo con este proyecto es entender e implementar por mí mismo los algoritmos de búsqueda que usan los motores de ajedrez: Negamax, poda alpha-beta y las optimizaciones que vienen después. No uso ningún motor existente; Stockfish solo me sirve como referencia para comparar.
+My goal with this project is to understand and implement myself the search algorithms used by chess engines: Negamax, alpha-beta pruning and the optimizations that build on them. I don't rely on any existing engine; Stockfish is only a reference for comparison.
 
-## Características
+## Features
 
-- **Reglas completas**: todos los movimientos legales, incluidos enroque, captura al paso y promoción; jaque, jaque mate, ahogado, triple repetición, regla de los 50 movimientos y material insuficiente.
-- **Búsqueda Negamax con poda alpha-beta**, con detección de mates (preferencia por el mate más rápido) y de repeticiones.
-- **Evaluación incremental**: material y tablas de posición por pieza (*piece-square tables*), actualizadas en cada jugada sin recorrer el tablero.
-- **Zobrist hashing** para identificar posiciones en tiempo constante.
-- **Contempt**: penalización de las tablas por repetición para que el motor no busque empatar cuando no le conviene.
-- **Interfaz gráfica** con arrastrar y soltar, resaltado de jugadas legales, historial en notación algebraica, carga y copia de FEN y partidas contra el motor con cualquier color.
-- **Protocolo UCI**, para usar el motor en otras interfaces (Cute Chess, Arena, En Croissant) y enfrentarlo a otros motores.
+- **Complete rules**: all legal moves, including castling, en passant and promotion; check, checkmate, stalemate, threefold repetition, the fifty-move rule and insufficient material.
+- **Negamax search with alpha-beta pruning**, with mate detection (preferring the fastest mate) and repetition detection.
+- **Incremental evaluation**: material and piece-square tables, updated on every move without scanning the board.
+- **Zobrist hashing** to identify positions in constant time.
+- **Contempt**: a penalty for draws by repetition, so the engine doesn't settle for a draw when it shouldn't.
+- **Graphical interface** with drag and drop, legal move highlighting, move history in algebraic notation, FEN loading and copying, and games against the engine with either color.
+- **UCI protocol**, to use the engine in other interfaces (Cute Chess, Arena, En Croissant) and play it against other engines.
 
-## Estructura
+## Project structure
 
 ```
 ChessEngine/
 ├── include/
 │   ├── engine/
-│   │   ├── Types.h        Tipos básicos, valores de las piezas y tablas de posición
-│   │   ├── Board.h        Estado de la posición, FEN, hacer y deshacer jugadas
-│   │   ├── MoveGen.h      Generación de movimientos legales
-│   │   ├── Game.h         Partida completa: historial, notación y fin de partida
-│   │   ├── Search.h       Búsqueda de la mejor jugada
-│   │   └── Zobrist.h      Hashing de posiciones
-│   └── gui/               Ventana principal y widget del tablero (Qt)
+│   │   ├── Types.h        Basic types, piece values and piece-square tables
+│   │   ├── Board.h        Position state, FEN, making and unmaking moves
+│   │   ├── MoveGen.h      Legal move generation
+│   │   ├── Game.h         Full game: history, notation and game-end detection
+│   │   ├── Search.h       Best move search
+│   │   └── Zobrist.h      Position hashing
+│   └── gui/               Main window and board widget (Qt)
 ├── src/
-│   ├── engine/            Implementación del motor
-│   ├── gui/               Implementación de la interfaz
-│   ├── uci/main.cpp       Ejecutable UCI
-│   └── main.cpp           Partida en consola
+│   ├── engine/            Engine implementation
+│   ├── gui/               Interface implementation
+│   ├── uci/main.cpp       UCI executable
+│   └── main.cpp           Console game
 └── tests/
-    └── perft_tests.cpp    Validación del generador y del estado incremental
+    └── perft_tests.cpp    Move generator and incremental state validation
 ```
 
-El motor se compila como una librería independiente (`engine`) que comparten la interfaz gráfica, el ejecutable UCI y los tests. La interfaz no sabe cómo funciona el motor por dentro: solo le pide la mejor jugada.
+The engine is built as a standalone library (`engine`) shared by the graphical interface, the UCI executable and the tests. The interface knows nothing about how the engine works internally: it only asks it for the best move.
 
-## Cómo funciona
+## How it works
 
-**Representación.** El tablero es un array de 64 casillas. Además de las piezas, la posición guarda el turno, los derechos de enroque, la casilla de captura al paso y los contadores de jugadas. Para deshacer una jugada, cada `makeMove` guarda en una pila lo que no se puede deducir de la propia jugada (pieza capturada, derechos de enroque, etc.).
+**Representation.** The board is an array of 64 squares. Besides the pieces, the position stores the side to move, castling rights, the en passant square and the move counters. To undo a move, each `makeMove` pushes onto a stack whatever can't be deduced from the move itself (captured piece, castling rights, etc.).
 
-**Generación de movimientos.** Primero genero las jugadas pseudo-legales de cada pieza y después descarto las que dejan al rey en jaque. Lo he validado con **perft**, que cuenta todas las posiciones alcanzables a una profundidad dada y las compara con valores de referencia conocidos.
+**Move generation.** I first generate the pseudo-legal moves for each piece and then discard those that leave the king in check. I validated it with **perft**, which counts every position reachable at a given depth and compares the result with known reference values.
 
-**Búsqueda.** Uso Negamax, una formulación de Minimax para juegos de suma cero que evalúa siempre desde el punto de vista del bando que mueve. La poda alpha-beta descarta las ramas que no pueden cambiar el resultado; en mis pruebas reduce el número de nodos explorados entre 10 y 100 veces sin cambiar la jugada elegida.
+**Search.** I use Negamax, a formulation of Minimax for zero-sum games that always evaluates from the point of view of the side to move. Alpha-beta pruning discards branches that cannot change the result; in my tests it reduces the number of explored nodes by a factor of 10 to 100 without changing the chosen move.
 
-**Evaluación.** Suma el material (peón 100, caballo 320, alfil 330, torre 500, dama 900) y el valor de posición de cada pieza según su casilla. Las dos cosas se actualizan de forma incremental en `makeMove`, así que evaluar una posición es inmediato.
+**Evaluation.** It adds up material (pawn 100, knight 320, bishop 330, rook 500, queen 900) and each piece's positional value according to its square. Both are updated incrementally in `makeMove`, so evaluating a position is instant.
 
-## Compilación
+## Building
 
-Necesitas un compilador con C++20, CMake 3.20 o superior y, para la interfaz gráfica, Qt 6. En Windows, con MSYS2 (terminal UCRT64):
+You need a C++20 compiler, CMake 3.20 or later and, for the graphical interface, Qt 6. On Windows, with MSYS2 (UCRT64 terminal):
 
 ```bash
 pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-qt6-base
 ```
 
-Después, desde la carpeta del proyecto:
+Then, from the project folder:
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
-Si CMake no encuentra Qt 6, compila igualmente el resto de ejecutables y se salta la interfaz gráfica.
+If CMake can't find Qt 6, it still builds the other executables and skips the graphical interface.
 
-| Ejecutable | Descripción |
+| Executable | Description |
 |---|---|
-| `chess_gui` | Interfaz gráfica |
-| `chess_uci` | Motor en modo UCI |
-| `chess` | Partida en consola (jugadas en formato `e2e4`) |
-| `perft_tests` | Tests de validación |
+| `chess_gui` | Graphical interface |
+| `chess_uci` | Engine in UCI mode |
+| `chess` | Console game (moves in `e2e4` format) |
+| `perft_tests` | Validation tests |
 
 ## Tests
 
-`perft_tests` comprueba el generador de movimientos en seis posiciones de referencia, entre ellas la posición inicial (hasta profundidad 5) y *Kiwipete* (hasta profundidad 4), una posición diseñada para incluir enroques, capturas al paso y promociones. Todos los valores coinciden con los publicados.
+`perft_tests` checks the move generator on six reference positions, including the starting position (up to depth 5) and *Kiwipete* (up to depth 4), a position designed to include castling, en passant captures and promotions. All values match the published ones.
 
-Además, recorre el árbol de jugadas de esas posiciones y comprueba en cada nodo que el material, la puntuación posicional y el hash calculados de forma incremental coinciden con los calculados desde cero.
+It also walks the move tree of those positions and checks, at every node, that the material, the positional score and the hash computed incrementally match the ones computed from scratch.
 
-## Pruebas de fuerza
+## Strength testing
 
-Mido cada mejora enfrentando la versión nueva a la anterior con `cutechess-cli`, usando un libro de aperturas para que cada partida empiece desde una posición distinta y cada apertura se juegue con ambos colores.
+I measure each improvement by playing the new version against the previous one with `cutechess-cli`, using an opening book so that each game starts from a different position and each opening is played with both colors.
 
-| Enfrentamiento | Partidas | Resultado | Diferencia estimada |
+| Match | Games | Result | Estimated difference |
 |---|---|---|---|
-| v2 (alpha-beta, tablas de posición, contempt) contra v1.2 | 30 | +28 −1 =1 | ≈ +500 Elo |
+| v2 (alpha-beta, piece-square tables, contempt) vs v1.2 | 30 | +28 −1 =1 | ≈ +500 Elo |
 
-## Próximos pasos
+## Roadmap
 
-- [ ] Ordenación de jugadas (capturas primero, MVV-LVA)
-- [ ] Quiescence search, para eliminar el efecto horizonte
-- [ ] Iterative deepening y gestión del tiempo
-- [ ] Tabla de transposición
-- [ ] Evaluación por fases, peones pasados y seguridad del rey
+- [ ] Move ordering (captures first, MVV-LVA)
+- [ ] Quiescence search, to remove the horizon effect
+- [ ] Iterative deepening and time management
+- [ ] Transposition table
+- [ ] Tapered evaluation, passed pawns and king safety
 - [ ] Bitboards
-- [ ] Bot en Lichess
+- [ ] Lichess bot
 
-## Tecnologías
+## Technologies
 
 C++20 · Qt 6 · CMake · Git
